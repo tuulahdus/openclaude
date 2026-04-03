@@ -227,7 +227,7 @@ export function getDefaultMainLoopModelSetting(): ModelName | ModelAlias {
   }
   // GitHub Models provider: use configured model or default to GPT-4.1
   if (getAPIProvider() === 'github') {
-    return process.env.OPENAI_MODEL || 'openai/gpt-4.1'
+    return process.env.OPENAI_MODEL || 'gpt-4.1'
   }
   // OpenAI provider: always use the configured OpenAI model
   if (getAPIProvider() === 'openai') {

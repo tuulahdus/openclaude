@@ -127,7 +127,7 @@ export async function fetchBootstrapData(): Promise<void> {
               label: e.name,
               description: `GitHub Models (${e.publisher})`,
             }))
-          : [{ value: 'openai/gpt-4.1' as ModelSetting, label: 'GPT-4.1', description: 'GitHub Models default' }]
+          : [{ value: 'gpt-4.1' as ModelSetting, label: 'GPT-4.1', description: 'GitHub Copilot default' }]
       saveGlobalConfig(current => ({ ...current, additionalModelOptionsCache: options }))
       return
     }

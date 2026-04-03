@@ -60,12 +60,12 @@ describe('GitHub Models provider — model string resolution', () => {
     expect(setting).toBe('openai/gpt-4o-mini')
   })
 
-  test('getDefaultMainLoopModelSetting falls back to openai/gpt-4.1 in GitHub mode', () => {
+  test('getDefaultMainLoopModelSetting falls back to gpt-4.1 in GitHub mode', () => {
     process.env.CLAUDE_CODE_USE_GITHUB = '1'
 
     const setting = getDefaultMainLoopModelSetting()
 
-    expect(setting).toBe('openai/gpt-4.1')
+    expect(setting).toBe('gpt-4.1')
   })
 
   test('parseUserSpecifiedModel does not crash with GitHub mode default model setting', () => {

@@ -91,9 +91,9 @@ describe('fetchBootstrapData - GitHub catalog integration', () => {
     expect(config.additionalModelOptionsCache).toBeDefined()
     expect(config.additionalModelOptionsCache).toHaveLength(1)
     expect(config.additionalModelOptionsCache![0]).toEqual({
-      value: 'openai/gpt-4.1',
+      value: 'gpt-4.1',
       label: 'GPT-4.1',
-      description: 'GitHub Models default',
+      description: 'GitHub Copilot default',
     })
   })
 
