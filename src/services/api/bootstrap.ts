@@ -118,7 +118,8 @@ async function fetchBootstrapAPI(): Promise<BootstrapResponse | null> {
 export async function fetchBootstrapData(): Promise<void> {
   try {
     if (isEnvTruthy(process.env.CLAUDE_CODE_USE_GITHUB)) {
-      const entries = await listGithubModels()
+      const token = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? ''
+      const entries = await listGithubModels(token)
       const options: ModelOption[] =
         entries.length > 0
           ? entries.map(e => ({

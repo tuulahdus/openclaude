@@ -2,6 +2,35 @@ import { afterEach, describe, expect, mock, test } from 'bun:test'
 
 import { listGithubModels, mapModelCapabilities } from './modelCatalog.js'
 
+const TOKEN = 'test-token-abc'
+
+function makeCopilotModel(overrides: Record<string, unknown> = {}) {
+  return {
+    model_picker_enabled: true,
+    id: 'gpt-4o',
+    name: 'GPT-4o',
+    version: 'gpt-4o-2024-11-20',
+    capabilities: {
+      family: 'gpt-4o',
+      limits: {
+        max_context_window_tokens: 128000,
+        max_output_tokens: 16384,
+        max_prompt_tokens: 128000,
+      },
+      supports: {
+        streaming: true,
+        tool_calls: true,
+        vision: true,
+      },
+    },
+    ...overrides,
+  }
+}
+
+function copilotResponse(models: unknown[]) {
+  return new Response(JSON.stringify({ data: models }), { status: 200 })
+}
+
 describe('listGithubModels', () => {
   const originalFetch = globalThis.fetch
 
@@ -9,62 +38,99 @@ describe('listGithubModels', () => {
     globalThis.fetch = originalFetch
   })
 
-  test('successful fetch returns array of GitHubModelCatalogEntry', async () => {
+  test('empty token returns [] without fetching', async () => {
+    let fetchCalled = false
+    globalThis.fetch = mock(() => {
+      fetchCalled = true
+      return Promise.resolve(copilotResponse([]))
+    })
+
+    const models = await listGithubModels('')
+    expect(models).toEqual([])
+    expect(fetchCalled).toBe(false)
+  })
+
+  test('successful fetch returns mapped GitHubModelCatalogEntry array', async () => {
     globalThis.fetch = mock(() =>
       Promise.resolve(
-        new Response(
-          JSON.stringify([
-            {
-              id: 'openai/gpt-4o',
-              name: 'OpenAI GPT-4o',
-              publisher: 'OpenAI',
-              capabilities: ['agents', 'streaming', 'tool-calling'],
-              limits: {
-                max_input_tokens: 128000,
-                max_output_tokens: 16384,
-              },
-              supported_input_modalities: ['text', 'image'],
-              supported_output_modalities: ['text'],
-              rate_limit_tier: 'high',
+        copilotResponse([
+          makeCopilotModel({
+            id: 'gpt-4o',
+            name: 'GPT-4o',
+            capabilities: {
+              family: 'gpt-4o',
+              limits: { max_context_window_tokens: 128000, max_output_tokens: 16384, max_prompt_tokens: 128000 },
+              supports: { streaming: true, tool_calls: true, vision: true },
             },
-            {
-              id: 'meta/llama-3.1-70b',
-              name: 'Meta Llama 3.1 70B',
-              publisher: 'Meta',
-              capabilities: ['streaming'],
-              limits: {
-                max_input_tokens: 131072,
-                max_output_tokens: 4096,
-              },
-              supported_input_modalities: ['text'],
-              supported_output_modalities: ['text'],
-              rate_limit_tier: 'low',
+          }),
+          makeCopilotModel({
+            id: 'claude-sonnet-4-5',
+            name: 'Claude Sonnet 4.5',
+            capabilities: {
+              family: 'claude',
+              limits: { max_context_window_tokens: 200000, max_output_tokens: 8192, max_prompt_tokens: 200000 },
+              supports: { streaming: true, tool_calls: true, vision: false },
             },
-          ]),
-          { status: 200 },
-        ),
+          }),
+        ]),
       ),
     )
 
-    const models = await listGithubModels()
+    const models = await listGithubModels(TOKEN)
     expect(models.length).toBe(2)
-    expect(models[0].id).toBe('openai/gpt-4o')
-    expect(models[0].name).toBe('OpenAI GPT-4o')
-    expect(models[0].publisher).toBe('OpenAI')
-    expect(models[0].capabilities).toEqual(['agents', 'streaming', 'tool-calling'])
+
+    expect(models[0].id).toBe('gpt-4o')
+    expect(models[0].name).toBe('GPT-4o')
+    expect(models[0].publisher).toBe('gpt-4o')
+    expect(models[0].capabilities).toContain('tool-calling')
+    expect(models[0].capabilities).toContain('streaming')
     expect(models[0].limits.max_input_tokens).toBe(128000)
     expect(models[0].limits.max_output_tokens).toBe(16384)
-    expect(models[0].supported_input_modalities).toEqual(['text', 'image'])
-    expect(models[0].rate_limit_tier).toBe('high')
-    expect(models[1].id).toBe('meta/llama-3.1-70b')
+    expect(models[0].supported_input_modalities).toContain('text')
+    expect(models[0].supported_input_modalities).toContain('image')
+    expect(models[0].supported_output_modalities).toEqual(['text'])
+    expect(models[0].rate_limit_tier).toBe('unknown')
+
+    expect(models[1].id).toBe('claude-sonnet-4-5')
+    expect(models[1].publisher).toBe('claude')
+    expect(models[1].supported_input_modalities).toEqual(['text'])
+  })
+
+  test('model_picker_enabled: false entries are filtered out', async () => {
+    globalThis.fetch = mock(() =>
+      Promise.resolve(
+        copilotResponse([
+          makeCopilotModel({ id: 'gpt-4o', model_picker_enabled: true }),
+          makeCopilotModel({ id: 'hidden-model', model_picker_enabled: false }),
+          makeCopilotModel({ id: 'another-hidden', model_picker_enabled: false }),
+        ]),
+      ),
+    )
+
+    const models = await listGithubModels(TOKEN)
+    expect(models.length).toBe(1)
+    expect(models[0].id).toBe('gpt-4o')
+  })
+
+  test('fetches correct endpoint with Authorization header', async () => {
+    let capturedUrl = ''
+    let capturedHeaders: Record<string, string> = {}
+
+    globalThis.fetch = mock((url: string, options?: RequestInit) => {
+      capturedUrl = url
+      capturedHeaders = (options?.headers ?? {}) as Record<string, string>
+      return Promise.resolve(copilotResponse([]))
+    })
+
+    await listGithubModels(TOKEN)
+    expect(capturedUrl).toBe('https://api.githubcopilot.com/models')
+    expect(capturedHeaders['Authorization']).toBe(`Bearer ${TOKEN}`)
   })
 
   test('network failure returns empty array', async () => {
-    globalThis.fetch = mock(() =>
-      Promise.reject(new Error('Network error')),
-    )
+    globalThis.fetch = mock(() => Promise.reject(new Error('Network error')))
 
-    const models = await listGithubModels()
+    const models = await listGithubModels(TOKEN)
     expect(models).toEqual([])
   })
 
@@ -73,18 +139,16 @@ describe('listGithubModels', () => {
       Promise.resolve(new Response('Internal Server Error', { status: 500 })),
     )
 
-    const models = await listGithubModels()
+    const models = await listGithubModels(TOKEN)
     expect(models).toEqual([])
   })
 
   test('malformed JSON returns empty array', async () => {
     globalThis.fetch = mock(() =>
-      Promise.resolve(
-        new Response('not valid json{', { status: 200 }),
-      ),
+      Promise.resolve(new Response('not valid json{', { status: 200 })),
     )
 
-    const models = await listGithubModels()
+    const models = await listGithubModels(TOKEN)
     expect(models).toEqual([])
   })
 
@@ -97,86 +161,42 @@ describe('listGithubModels', () => {
           })
         }
         setTimeout(() => {
-          resolve(new Response(JSON.stringify([]), { status: 200 }))
+          resolve(copilotResponse([]))
         }, 10000)
       }),
     )
 
-    const models = await listGithubModels()
+    const models = await listGithubModels(TOKEN)
     expect(models).toEqual([])
   })
 
-  test('filters out embedding-only models', async () => {
+  test('response with no data field returns empty array', async () => {
+    globalThis.fetch = mock(() =>
+      Promise.resolve(new Response(JSON.stringify({}), { status: 200 })),
+    )
+
+    const models = await listGithubModels(TOKEN)
+    expect(models).toEqual([])
+  })
+
+  test('reasoning_effort capability is mapped to reasoning', async () => {
     globalThis.fetch = mock(() =>
       Promise.resolve(
-        new Response(
-          JSON.stringify([
-            {
-              id: 'openai/gpt-4o',
-              name: 'OpenAI GPT-4o',
-              publisher: 'OpenAI',
-              capabilities: ['agents', 'streaming'],
-              limits: {
-                max_input_tokens: 128000,
-                max_output_tokens: 16384,
-              },
-              supported_input_modalities: ['text', 'image'],
-              supported_output_modalities: ['text'],
-              rate_limit_tier: 'high',
+        copilotResponse([
+          makeCopilotModel({
+            id: 'o1',
+            capabilities: {
+              family: 'openai-o1',
+              limits: { max_context_window_tokens: 200000, max_output_tokens: 100000, max_prompt_tokens: 200000 },
+              supports: { streaming: false, tool_calls: false, reasoning_effort: ['low', 'medium', 'high'] },
             },
-            {
-              id: 'cohere/embed-v3',
-              name: 'Cohere Embed v3',
-              publisher: 'Cohere',
-              capabilities: ['embedding'],
-              limits: {
-                max_input_tokens: 512,
-                max_output_tokens: 0,
-              },
-              supported_input_modalities: ['text'],
-              supported_output_modalities: ['embedding'],
-              rate_limit_tier: 'low',
-            },
-            {
-              id: 'openai/text-embedding-3-small',
-              name: 'OpenAI text-embedding-3-small',
-              publisher: 'OpenAI',
-              capabilities: ['embedding'],
-              limits: {
-                max_input_tokens: 8191,
-                max_output_tokens: 0,
-              },
-              supported_input_modalities: ['text'],
-              supported_output_modalities: ['embedding'],
-              rate_limit_tier: 'low',
-            },
-          ]),
-          { status: 200 },
-        ),
+          }),
+        ]),
       ),
     )
 
-    const models = await listGithubModels()
-    expect(models.length).toBe(1)
-    expect(models[0].id).toBe('openai/gpt-4o')
-    expect(models[0].supported_output_modalities).toEqual(['text'])
-  })
-
-  test('fetches from correct endpoint without auth', async () => {
-    let capturedUrl = ''
-    let capturedHeaders: HeadersInit | undefined
-
-    globalThis.fetch = mock((url: string, options?: RequestInit) => {
-      capturedUrl = url
-      capturedHeaders = options?.headers
-      return Promise.resolve(
-        new Response(JSON.stringify([]), { status: 200 }),
-      )
-    })
-
-    await listGithubModels()
-    expect(capturedUrl).toBe('https://models.github.ai/catalog/models')
-    expect(capturedHeaders).toBeUndefined()
+    const models = await listGithubModels(TOKEN)
+    expect(models[0].capabilities).toContain('reasoning')
   })
 })
 
