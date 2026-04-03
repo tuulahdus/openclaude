@@ -386,3 +386,107 @@ test('sanitizes malformed MCP tool schemas before sending them to OpenAI', async
   expect(properties?.priority?.enum).toEqual([0, 1, 2, 3])
   expect(properties?.priority).not.toHaveProperty('default')
 })
+
+test('GitHub Models 401 error contains actionable GitHub token message', async () => {
+  const originalUseGithub = process.env.CLAUDE_CODE_USE_GITHUB
+  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENAI_BASE_URL = 'https://models.github.ai/inference'
+
+  globalThis.fetch = (async () => {
+    return new Response(
+      JSON.stringify({ error: { message: 'Invalid authentication credentials' } }),
+      {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    )
+  }) as FetchType
+
+  const client = createOpenAIShimClient({}) as OpenAIShimClient
+
+  try {
+    await client.beta.messages.create({
+      model: 'gpt-4o',
+      system: 'test system',
+      messages: [{ role: 'user', content: 'hello' }],
+      max_tokens: 64,
+      stream: false,
+    })
+    expect.unreachable('should have thrown')
+  } catch (error) {
+    expect(error).toBeDefined()
+    const message = String((error as Error).message)
+    expect(message).toContain('GitHub token')
+    expect(message).toContain('onboard-github')
+  } finally {
+    process.env.CLAUDE_CODE_USE_GITHUB = originalUseGithub
+  }
+})
+
+test('GitHub Models 403 error contains actionable rate limit message', async () => {
+  const originalUseGithub = process.env.CLAUDE_CODE_USE_GITHUB
+  process.env.CLAUDE_CODE_USE_GITHUB = '1'
+  process.env.OPENAI_BASE_URL = 'https://models.github.ai/inference'
+
+  globalThis.fetch = (async () => {
+    return new Response(
+      JSON.stringify({ error: { message: 'Forbidden' } }),
+      {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    )
+  }) as FetchType
+
+  const client = createOpenAIShimClient({}) as OpenAIShimClient
+
+  try {
+    await client.beta.messages.create({
+      model: 'gpt-4o',
+      system: 'test system',
+      messages: [{ role: 'user', content: 'hello' }],
+      max_tokens: 64,
+      stream: false,
+    })
+    expect.unreachable('should have thrown')
+  } catch (error) {
+    expect(error).toBeDefined()
+    const message = String((error as Error).message)
+    expect(message.toLowerCase()).toMatch(/rate limit|permission/)
+    expect(message).toContain('github.com/marketplace/models')
+    expect(message).toContain('onboard-github')
+  } finally {
+    process.env.CLAUDE_CODE_USE_GITHUB = originalUseGithub
+  }
+})
+
+test('Non-GitHub 401 error does not contain GitHub-specific message', async () => {
+  process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1'
+
+  globalThis.fetch = (async () => {
+    return new Response(
+      JSON.stringify({ error: { message: 'Invalid API key' } }),
+      {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    )
+  }) as FetchType
+
+  const client = createOpenAIShimClient({}) as OpenAIShimClient
+
+  try {
+    await client.beta.messages.create({
+      model: 'gpt-4o',
+      system: 'test system',
+      messages: [{ role: 'user', content: 'hello' }],
+      max_tokens: 64,
+      stream: false,
+    })
+    expect.unreachable('should have thrown')
+  } catch (error) {
+    expect(error).toBeDefined()
+    const message = String((error as Error).message)
+    expect(message).not.toContain('onboard-github')
+  }
+})

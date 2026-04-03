@@ -937,10 +937,22 @@ class OpenAIShimMessages {
         isGithub && response.status === 429 ? formatRetryAfterHint(response) : ''
       let errorResponse: object | undefined
       try { errorResponse = JSON.parse(errorBody) } catch { /* raw text */ }
+      
+      let errorMessage = `OpenAI API error ${response.status}: ${errorBody}${rateHint}`
+      if (isGithub) {
+        if (response.status === 401) {
+          errorResponse = undefined
+          errorMessage = 'GitHub token expired or invalid. Run /onboard-github to re-authenticate.'
+        } else if (response.status === 403) {
+          errorResponse = undefined
+          errorMessage = 'GitHub Models rate limit or permission denied. Check your access tier at github.com/marketplace/models. If persistent, run /onboard-github to refresh your token.'
+        }
+      }
+      
       throw APIError.generate(
         response.status,
         errorResponse,
-        `OpenAI API error ${response.status}: ${errorBody}${rateHint}`,
+        errorMessage,
         response.headers as unknown as Record<string, string>,
       )
     }
