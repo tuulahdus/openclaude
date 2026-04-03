@@ -9,6 +9,26 @@ export interface GitHubModelCatalogEntry {
   rate_limit_tier: string
 }
 
+export type GitHubModelCapabilities = {
+  supportsVision: boolean
+  supportsTools: boolean
+  supportsReasoning: boolean
+  maxInputTokens: number
+  maxOutputTokens: number
+}
+
+export function mapModelCapabilities(entry: GitHubModelCatalogEntry): GitHubModelCapabilities {
+  return {
+    supportsVision: entry.supported_input_modalities.includes('image'),
+    supportsTools:
+      entry.capabilities.includes('tools') || entry.capabilities.includes('function_calling'),
+    supportsReasoning:
+      entry.capabilities.includes('reasoning') || /o[1-9]/.test(entry.id),
+    maxInputTokens: entry.limits.max_input_tokens,
+    maxOutputTokens: entry.limits.max_output_tokens,
+  }
+}
+
 function withTimeoutSignal(timeoutMs: number): {
   signal: AbortSignal
   clear: () => void

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 
-import { listGithubModels } from './modelCatalog.js'
+import { listGithubModels, mapModelCapabilities } from './modelCatalog.js'
 
 describe('listGithubModels', () => {
   const originalFetch = globalThis.fetch
@@ -177,5 +177,156 @@ describe('listGithubModels', () => {
     await listGithubModels()
     expect(capturedUrl).toBe('https://models.github.ai/catalog/models')
     expect(capturedHeaders).toBeUndefined()
+  })
+})
+
+describe('mapModelCapabilities', () => {
+  test('entry with image modality returns supportsVision true', () => {
+    const entry = {
+      id: 'openai/gpt-4o',
+      name: 'OpenAI GPT-4o',
+      publisher: 'OpenAI',
+      capabilities: [],
+      limits: { max_input_tokens: 128000, max_output_tokens: 16384 },
+      supported_input_modalities: ['text', 'image'],
+      supported_output_modalities: ['text'],
+      rate_limit_tier: 'high',
+    }
+
+    const result = mapModelCapabilities(entry)
+    expect(result.supportsVision).toBe(true)
+  })
+
+  test('entry with text-only modality returns supportsVision false', () => {
+    const entry = {
+      id: 'meta/llama-3.1-70b',
+      name: 'Meta Llama 3.1 70B',
+      publisher: 'Meta',
+      capabilities: [],
+      limits: { max_input_tokens: 131072, max_output_tokens: 4096 },
+      supported_input_modalities: ['text'],
+      supported_output_modalities: ['text'],
+      rate_limit_tier: 'low',
+    }
+
+    const result = mapModelCapabilities(entry)
+    expect(result.supportsVision).toBe(false)
+  })
+
+  test('entry with tools capability returns supportsTools true', () => {
+    const entry = {
+      id: 'openai/gpt-4o',
+      name: 'OpenAI GPT-4o',
+      publisher: 'OpenAI',
+      capabilities: ['tools'],
+      limits: { max_input_tokens: 128000, max_output_tokens: 16384 },
+      supported_input_modalities: ['text'],
+      supported_output_modalities: ['text'],
+      rate_limit_tier: 'high',
+    }
+
+    const result = mapModelCapabilities(entry)
+    expect(result.supportsTools).toBe(true)
+  })
+
+  test('entry with function_calling capability returns supportsTools true', () => {
+    const entry = {
+      id: 'anthropic/claude-3.5-sonnet',
+      name: 'Claude 3.5 Sonnet',
+      publisher: 'Anthropic',
+      capabilities: ['function_calling'],
+      limits: { max_input_tokens: 200000, max_output_tokens: 8192 },
+      supported_input_modalities: ['text'],
+      supported_output_modalities: ['text'],
+      rate_limit_tier: 'high',
+    }
+
+    const result = mapModelCapabilities(entry)
+    expect(result.supportsTools).toBe(true)
+  })
+
+  test('entry with empty capabilities returns supportsTools false', () => {
+    const entry = {
+      id: 'meta/llama-3.1-70b',
+      name: 'Meta Llama 3.1 70B',
+      publisher: 'Meta',
+      capabilities: [],
+      limits: { max_input_tokens: 131072, max_output_tokens: 4096 },
+      supported_input_modalities: ['text'],
+      supported_output_modalities: ['text'],
+      rate_limit_tier: 'low',
+    }
+
+    const result = mapModelCapabilities(entry)
+    expect(result.supportsTools).toBe(false)
+  })
+
+  test('entry with limits returns correct token counts', () => {
+    const entry = {
+      id: 'anthropic/claude-3.5-sonnet',
+      name: 'Claude 3.5 Sonnet',
+      publisher: 'Anthropic',
+      capabilities: [],
+      limits: { max_input_tokens: 200000, max_output_tokens: 8192 },
+      supported_input_modalities: ['text'],
+      supported_output_modalities: ['text'],
+      rate_limit_tier: 'high',
+    }
+
+    const result = mapModelCapabilities(entry)
+    expect(result.maxInputTokens).toBe(200000)
+    expect(result.maxOutputTokens).toBe(8192)
+  })
+
+  test('o1 model ID returns supportsReasoning true', () => {
+    const entry = {
+      id: 'openai/o1',
+      name: 'OpenAI o1',
+      publisher: 'OpenAI',
+      capabilities: [],
+      limits: { max_input_tokens: 200000, max_output_tokens: 100000 },
+      supported_input_modalities: ['text'],
+      supported_output_modalities: ['text'],
+      rate_limit_tier: 'high',
+    }
+
+    const result = mapModelCapabilities(entry)
+    expect(result.supportsReasoning).toBe(true)
+  })
+
+  test('entry with reasoning capability returns supportsReasoning true', () => {
+    const entry = {
+      id: 'google/gemini-2.0-flash-thinking-exp',
+      name: 'Gemini 2.0 Flash Thinking',
+      publisher: 'Google',
+      capabilities: ['reasoning'],
+      limits: { max_input_tokens: 32768, max_output_tokens: 8192 },
+      supported_input_modalities: ['text'],
+      supported_output_modalities: ['text'],
+      rate_limit_tier: 'low',
+    }
+
+    const result = mapModelCapabilities(entry)
+    expect(result.supportsReasoning).toBe(true)
+  })
+
+  test('entry with all defaults returns safe fallback values', () => {
+    const entry = {
+      id: 'unknown/model',
+      name: 'Unknown Model',
+      publisher: 'Unknown',
+      capabilities: [],
+      limits: { max_input_tokens: 0, max_output_tokens: 0 },
+      supported_input_modalities: [],
+      supported_output_modalities: ['text'],
+      rate_limit_tier: 'unknown',
+    }
+
+    const result = mapModelCapabilities(entry)
+    expect(result.supportsVision).toBe(false)
+    expect(result.supportsTools).toBe(false)
+    expect(result.supportsReasoning).toBe(false)
+    expect(result.maxInputTokens).toBe(0)
+    expect(result.maxOutputTokens).toBe(0)
   })
 })
