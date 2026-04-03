@@ -9,12 +9,16 @@ import { z } from 'zod'
 import { getOauthConfig, OAUTH_BETA_HEADER } from '../../constants/oauth.js'
 import { getGlobalConfig, saveGlobalConfig } from '../../utils/config.js'
 import { logForDebugging } from '../../utils/debug.js'
+import { isEnvTruthy } from '../../utils/envUtils.js'
 import { withOAuth401Retry } from '../../utils/http.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import { logError } from '../../utils/log.js'
+import type { ModelOption } from '../../utils/model/modelOptions.js'
+import type { ModelSetting } from '../../utils/model/model.js'
 import { getAPIProvider } from '../../utils/model/providers.js'
 import { isEssentialTrafficOnly } from '../../utils/privacyLevel.js'
 import { getClaudeCodeUserAgent } from '../../utils/userAgent.js'
+import { listGithubModels } from '../github/modelCatalog.js'
 
 const bootstrapResponseSchema = lazySchema(() =>
   z.object({
@@ -113,6 +117,20 @@ async function fetchBootstrapAPI(): Promise<BootstrapResponse | null> {
  */
 export async function fetchBootstrapData(): Promise<void> {
   try {
+    if (isEnvTruthy(process.env.CLAUDE_CODE_USE_GITHUB)) {
+      const entries = await listGithubModels()
+      const options: ModelOption[] =
+        entries.length > 0
+          ? entries.map(e => ({
+              value: e.id as ModelSetting,
+              label: e.name,
+              description: `GitHub Models (${e.publisher})`,
+            }))
+          : [{ value: 'openai/gpt-4.1' as ModelSetting, label: 'GPT-4.1', description: 'GitHub Models default' }]
+      saveGlobalConfig(current => ({ ...current, additionalModelOptionsCache: options }))
+      return
+    }
+
     const response = await fetchBootstrapAPI()
     if (!response) return
 
