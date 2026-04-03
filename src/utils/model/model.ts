@@ -225,6 +225,10 @@ export function getDefaultMainLoopModelSetting(): ModelName | ModelAlias {
   if (getAPIProvider() === 'gemini') {
     return process.env.GEMINI_MODEL || 'gemini-2.0-flash'
   }
+  // GitHub Models provider: use configured model or default to GPT-4.1
+  if (getAPIProvider() === 'github') {
+    return process.env.OPENAI_MODEL || 'openai/gpt-4.1'
+  }
   // OpenAI provider: always use the configured OpenAI model
   if (getAPIProvider() === 'openai') {
     return process.env.OPENAI_MODEL || 'gpt-4o'
