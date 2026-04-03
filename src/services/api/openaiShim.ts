@@ -42,7 +42,6 @@ import { sanitizeSchemaForOpenAICompat } from '../../utils/schemaSanitizer.js'
 import { redactSecretValueForDisplay } from '../../utils/providerProfile.js'
 
 const GITHUB_MODELS_DEFAULT_BASE = 'https://api.githubcopilot.com'
-const GITHUB_API_VERSION = '2022-11-28'
 const GITHUB_429_MAX_RETRIES = 3
 const GITHUB_429_BASE_DELAY_SEC = 1
 const GITHUB_429_MAX_DELAY_SEC = 32
@@ -878,10 +877,6 @@ class OpenAIShimMessages {
       }
     }
 
-    if (isGithub) {
-      headers.Accept = 'application/vnd.github.v3+json'
-      headers['X-GitHub-Api-Version'] = GITHUB_API_VERSION
-    }
 
     // Build the chat completions URL
     // Azure Cognitive Services / Azure OpenAI require a deployment-specific path
