@@ -71,3 +71,28 @@ export function clearGithubModelsToken(): { success: boolean; warning?: string }
   delete next[GITHUB_MODELS_STORAGE_KEY]
   return secureStorage.update(next as typeof prev)
 }
+
+export async function validateGithubToken(
+  token: string,
+): Promise<{ valid: true; username: string } | { valid: false; reason: string }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 3000)
+  try {
+    const res = await fetch('https://api.github.com/user', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+      },
+      signal: controller.signal,
+    })
+    if (res.status === 200) {
+      const data = (await res.json()) as { login: string }
+      return { valid: true, username: data.login }
+    }
+    return { valid: false, reason: 'Token expired or invalid' }
+  } catch {
+    return { valid: false, reason: 'Could not reach GitHub API' }
+  } finally {
+    clearTimeout(timer)
+  }
+}
