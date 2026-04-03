@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 
 import {
+  DEFAULT_GITHUB_DEVICE_FLOW_CLIENT_ID,
+  DEFAULT_GITHUB_DEVICE_SCOPE,
   GitHubDeviceFlowError,
   pollAccessToken,
   requestDeviceCode,
@@ -11,6 +13,69 @@ describe('requestDeviceCode', () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch
+  })
+
+  test('DEFAULT_GITHUB_DEVICE_SCOPE has correct value', () => {
+    expect(DEFAULT_GITHUB_DEVICE_SCOPE).toBe('read:user')
+  })
+
+  test('DEFAULT_GITHUB_DEVICE_FLOW_CLIENT_ID has correct value', () => {
+    expect(DEFAULT_GITHUB_DEVICE_FLOW_CLIENT_ID).toBe('Ov23li8tweQw6odWQebz')
+  })
+
+  test('sends correct scope in request body', async () => {
+    let capturedBody: URLSearchParams | null = null
+    globalThis.fetch = mock((url: string, options: RequestInit) => {
+      if (options.body instanceof URLSearchParams) {
+        capturedBody = new URLSearchParams(options.body)
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            device_code: 'abc',
+            user_code: 'ABCD-1234',
+            verification_uri: 'https://github.com/login/device',
+            expires_in: 600,
+            interval: 5,
+          }),
+          { status: 200 },
+        ),
+      )
+    })
+
+    await requestDeviceCode({
+      clientId: 'test-client',
+      fetchImpl: globalThis.fetch,
+    })
+    expect(capturedBody?.get('scope')).toBe('read:user')
+  })
+
+  test('sends correct client_id in request body', async () => {
+    let capturedBody: URLSearchParams | null = null
+    globalThis.fetch = mock((url: string, options: RequestInit) => {
+      if (options.body instanceof URLSearchParams) {
+        capturedBody = new URLSearchParams(options.body)
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            device_code: 'abc',
+            user_code: 'ABCD-1234',
+            verification_uri: 'https://github.com/login/device',
+            expires_in: 600,
+            interval: 5,
+          }),
+          { status: 200 },
+        ),
+      )
+    })
+
+    const testClientId = 'test-specific-client'
+    await requestDeviceCode({
+      clientId: testClientId,
+      fetchImpl: globalThis.fetch,
+    })
+    expect(capturedBody?.get('client_id')).toBe(testClientId)
   })
 
   test('parses successful device code response', async () => {
